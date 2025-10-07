@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NT Tourist Happiness Map - Regional Analysis</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+            background-color: #f8f9fa;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1,
+        h2,
+        h3 {
+            text-align: center;
+            color: #003366;
+        }
+
+        .dashboard-container {
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .chart-container,
+        .insights-container {
+            background-color: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            padding: 20px;
+        }
+
+        .full-width {
+            grid-column: span 12;
+        }
+
+        .half-width {
+            grid-column: span 6;
+        }
+
+        .controls {
+            background-color: #fff;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            text-align: center;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .controls select {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .controls label {
+            font-weight: bold;
+            margin-right: 5px;
+        }
+
+        h2 {
+            font-size: 1.5em;
+            margin-top: 0;
+        }
+
+        h3 {
+            font-size: 1.2em;
+            color: #333;
+            border-bottom: 2px solid #003366;
+            padding-bottom: 5px;
+            margin-top: 5px;
+            margin-bottom: 15px;
+        }
+
+        .plotly {
+            width: 100%;
+            height: 450px;
+        }
+
+        #happinessMap {
+            height: 700px;
+        }
+
+        .insights-container ul {
+            list-style-type: none;
+            padding: 0;
+        }
+
+        .insights-container li {
+            background-color: #f4f7f6;
+            border-left: 5px solid #0056b3;
+            padding: 15px;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .insights-container .positive-insight {
+            border-left-color: #2ca02c;
+        }
+
+        .insights-container .negative-insight {
+            border-left-color: #d62728;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 992px) {
+            .half-width {
+                grid-column: span 12;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>NT Tourist Happiness Map & Strategic Dashboard</h1>
+
+    <!-- MODIFICATION: Removed the file upload input and simplified the controls -->
+    <div class="controls">
+        <div>
+            <label for="regionFilter">Filter by Region:</label>
+            <select id="regionFilter" disabled>
+                <option>Loading Data...</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="dashboard-content" class="dashboard-container">
+        <div class="chart-container full-width">
+            <h2>Map of Tourist Happiness Across NT Attractions</h2>
+            <div id="happinessMap"></div>
+        </div>
+
+        <div class="insights-container full-width">
+            <h2>Strategic Insights for Government Action</h2>
+            <p>This map visualizes tourist sentiment hotspots across the Northern Territory. Use the filter to drill
+                down into specific regions and make data-driven decisions for tourism investment and management.</p>
+            <ul>
+                <li class="negative-insight">
+                    <strong>Prioritize Funding for Negative Hotspots (Red Clusters):</strong> Areas with a high
+                    concentration of red dots represent significant problems impacting tourist experience. These
+                    locations should be the highest priority for investigation and funding allocation. Actions could
+                    include infrastructure upgrades, improved visitor services, staff training, or addressing specific
+                    issues mentioned in the reviews.
+                </li>
+                <li class="positive-insight">
+                    <strong>Learn from Positive Hotspots (Green Clusters):</strong> Dense green areas indicate locations
+                    that are consistently delighting visitors. Analyze the reviews from these locations to understand
+                    what they are doing right. These successes can be used as a model for best practices to be
+                    implemented in underperforming areas.
+                </li>
+                <li>
+                    <strong>Investigate Mixed/Neutral Hotspots (Amber/Mixed Clusters):</strong> Areas with a mix of
+                    colors suggest an inconsistent visitor experience. Drill down into the reviews for these specific
+                    attractions to understand the variance. It may be due to specific factors like seasonality, certain
+                    staff members, or particular facilities that need attention.
+                </li>
+            </ul>
+        </div>
+
+        <div class="chart-container half-width">
+            <h3>Overall Sentiment Distribution</h3>
+            <div id="sentimentChart"></div>
+        </div>
+        <div class="chart-container half-width">
+            <h3>Overall Rating Distribution</h3>
+            <div id="ratingsChart"></div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- MODIFICATION START ---
+
+        // 1. SET THE PATH TO YOUR DATA FILE
+        // Replace 'YOUR_DATA_FILE.csv' with the direct URL to your raw CSV data file.
+        // For example, if using GitHub, it would be the 'Raw' file link.
+        const DATA_URL = 'C:\Users\rafsa\OneDrive\Desktop\Rafsan\CDU IT Codefair 2025\Data Science Challenge\nt-tourism-heatmap\data\processed\nt_reviews_modeled.csv';
+
+        // 2. SETUP EVENT LISTENERS
+        let fullData = [];
+        const regionFilter = document.getElementById('regionFilter');
+
+        // Load data when the page content is ready
+        document.addEventListener('DOMContentLoaded', () => loadDataFromURL(DATA_URL));
+        regionFilter.addEventListener('change', filterDataByRegion);
+
+        // 3. NEW FUNCTION TO FETCH DATA FROM A URL
+        async function loadDataFromURL(url) {
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const csvText = await response.text();
+
+                fullData = csvToJSON(csvText);
+                populateRegionFilter(fullData);
+                createDashboard(fullData);
+                regionFilter.disabled = false; // Enable the filter once data is loaded
+
+            } catch (error) {
+                console.error("Error loading or parsing data:", error);
+                regionFilter.innerHTML = '<option>Error loading data</option>';
+                alert("Failed to load the dataset. Please check the data URL and make sure the file is accessible.");
+            }
+        }
+        // --- MODIFICATION END ---
+
+
+        function populateRegionFilter(data) {
+            regionFilter.innerHTML = '';
+            const regions = [...new Set(data.map(item => item.region).filter(Boolean))];
+            regions.sort();
+
+            const allOption = document.createElement('option');
+            allOption.value = 'all';
+            allOption.textContent = 'All Regions';
+            regionFilter.appendChild(allOption);
+
+            regions.forEach(region => {
+                const option = document.createElement('option');
+                option.value = region;
+                option.textContent = region;
+                regionFilter.appendChild(option);
+            });
+        }
+
+        function filterDataByRegion() {
+            const selectedRegion = regionFilter.value;
+
+            if (selectedRegion === 'all') {
+                createDashboard(fullData);
+            } else {
+                const filteredData = fullData.filter(row => row.region === selectedRegion);
+                createDashboard(filteredData);
+            }
+        }
+
+        function csvToJSON(csv) {
+            const lines = csv.split('\n');
+            const result = [];
+            if (lines.length < 2) return result;
+            const headers = lines[0].split(',').map(header => header.trim().replace(/"/g, ''));
+
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i]) continue;
+                const obj = {};
+                // Improved regex to handle quoted commas
+                const currentline = lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g);
+
+                if (currentline && currentline.length === headers.length) {
+                    for (let j = 0; j < headers.length; j++) {
+                        let value = currentline[j].trim().replace(/^"|"$/g, '');
+                        const header = headers[j];
+                        if (header === 'rating' || header === 'sentiment_score' || header === 'lat' || header === 'lng') {
+                            obj[header] = parseFloat(value) || null;
+                        } else {
+                            obj[header] = value;
+                        }
+                    }
+                    if (obj.lat && obj.lng) result.push(obj);
+                }
+            }
+            return result;
+        }
+
+        function createDashboard(data) {
+            createHappinessMap(data);
+            createSentimentChart(data);
+            createRatingsChart(data);
+        }
+
+        const plotlyConfig = {
+            displaylogo: false,
+            responsive: true,
+            modeBarButtonsToRemove: ['select2d', 'lasso2d'],
+            modeBarButtonsToAdd: [{
+                name: 'Download Plot',
+                icon: Plotly.Icons.download_cloud,
+                click: function (gd) {
+                    Plotly.downloadImage(gd, { format: 'png', width: 1200, height: 800, filename: 'nt_tourism_chart' });
+                }
+            }]
+        };
+
+        // --- Plotting Functions (Unchanged) ---
+
+        function createHappinessMap(data) {
+            const sentiments = {
+                positive: { color: 'rgba(44, 160, 44, 0.7)', data: [] },
+                negative: { color: 'rgba(214, 39, 40, 0.7)', data: [] },
+                neutral: { color: 'rgba(255, 127, 14, 0.6)', data: [] }
+            };
+
+            data.forEach(row => {
+                const sentimentType = row.sentiment.toLowerCase();
+                if (sentiments[sentimentType]) {
+                    sentiments[sentimentType].data.push({
+                        lon: row.lng,
+                        lat: row.lat,
+                        text: `<b>${row.place_name || 'Unknown Place'}</b><br>Rating: ${row.rating}/5<br>Sentiment: ${row.sentiment}<br><i>"${(row.text || '').substring(0, 100)}..."</i>`
+                    });
+                }
+            });
+
+            const mapTraces = Object.keys(sentiments).map(key => {
+                return {
+                    type: 'scattermapbox',
+                    lon: sentiments[key].data.map(d => d.lon),
+                    lat: sentiments[key].data.map(d => d.lat),
+                    text: sentiments[key].data.map(d => d.text),
+                    hoverinfo: 'text',
+                    name: key.charAt(0).toUpperCase() + key.slice(1),
+                    marker: {
+                        color: sentiments[key].color,
+                        size: 9,
+                        opacity: 0.7,
+                    }
+                };
+            });
+
+            let centerLat, centerLng, zoomLevel;
+            const selectedRegion = regionFilter.value;
+
+            if (selectedRegion === 'all' || data.length === 0) {
+                centerLat = -18.5;
+                centerLng = 133.5;
+                zoomLevel = 4;
+            } else {
+                const lats = data.map(d => d.lat).filter(Boolean);
+                const lngs = data.map(d => d.lng).filter(Boolean);
+                centerLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+                centerLng = lngs.reduce((a, b) => a + b, 0) / lngs.length;
+                zoomLevel = 7.5;
+            }
+
+            const layout = {
+                mapbox: {
+                    style: 'carto-positron',
+                    center: { lat: centerLat, lon: centerLng },
+                    zoom: zoomLevel
+                },
+                margin: { r: 0, l: 0, t: 0, b: 0 },
+                legend: {
+                    x: 0.02,
+                    y: 0.98,
+                    bgcolor: 'rgba(255,255,255,0.7)',
+                    bordercolor: '#ccc',
+                    borderwidth: 1
+                }
+            };
+
+            Plotly.newPlot('happinessMap', mapTraces, layout, plotlyConfig);
+        }
+
+        function createSentimentChart(data) {
+            const counts = data.reduce((acc, row) => {
+                acc[row.sentiment] = (acc[row.sentiment] || 0) + 1;
+                return acc;
+            }, {});
+
+            const plotData = [{
+                x: Object.keys(counts),
+                y: Object.values(counts),
+                type: 'bar',
+                marker: {
+                    color: ['#2ca02c', '#d62728', '#ff7f0e']
+                }
+            }];
+
+            const layout = {
+                xaxis: { title: 'Sentiment' },
+                yaxis: { title: 'Number of Reviews' },
+                margin: { t: 20, b: 50, l: 50, r: 20 },
+            };
+            Plotly.newPlot('sentimentChart', plotData, layout, plotlyConfig);
+        }
+
+        function createRatingsChart(data) {
+            const ratings = data.map(row => row.rating);
+
+            const plotData = [{
+                x: ratings,
+                type: 'histogram',
+                marker: { color: '#1f77b4' },
+                xbins: { start: 0.5, end: 5.5, size: 1 }
+            }];
+
+            const layout = {
+                xaxis: { title: 'Rating (Stars)', dtick: 1 },
+                yaxis: { title: 'Count' },
+                bargap: 0.1,
+                margin: { t: 20, b: 50, l: 50, r: 20 },
+            };
+            Plotly.newPlot('ratingsChart', plotData, layout, plotlyConfig);
+        }
+
+    </script>
+</body>
+
+</html>
